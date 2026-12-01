@@ -38,7 +38,7 @@ Azan-Bot/
 
 Based on `AzanBot-Workflow.png`:
 
-1. Fetch/read daily Singapore prayer timings (`Subuh`, `Syuruk`, `Zohor`, `Asar`, `Maghrib`, `Isyak`) from the prayer provider (`api.prayertimes.sg` primary, `data.gov.sg` / `AlAdhan method=11` fallback).
+1. Fetch/read daily Singapore prayer timings (`Subuh`, `Syuruk`, `Zohor`, `Asar`, `Maghrib`, `Isyak`) from the configured prayer provider in `src/providers/`.
 2. When an Azan time hits (and guild notifications are activated):
    - Query the guild's enrolled **Azan List**.
    - Scan all guild Voice Channels (VCs) for enrolled users.
