@@ -3,6 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
+import { parseAladhanEnv } from './config/env.js';
+
+let aladhanConfig;
+try {
+  aladhanConfig = parseAladhanEnv(process.env);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,6 +19,8 @@ const __dirname = path.dirname(__filename);
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
 });
+
+client.aladhanConfig = aladhanConfig;
 
 client.commands = new Collection();
 
