@@ -20,6 +20,7 @@ if (typeof ffmpegStatic === 'string' && !process.env.FFMPEG_PATH) {
 
 const AUDIO_DIR = path.resolve('assets/audio');
 const TEST_AUDIO_CANDIDATES = [
+  'Thunder_Sound_effect.wav',
   'test.mp3',
   'test-chime.wav',
   'azan-short.mp3',
