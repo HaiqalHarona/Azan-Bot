@@ -10,7 +10,10 @@
   "scripts": {
     "start": "node .",
     "dev": "nodemon",
-    "deploy": "node src/deploy-commands.js"
+    "deploy": "node src/deploy-commands.js",
+    "lint": "eslint src tests scripts",
+    "lint:ci": "node scripts/lint-gate.js",
+    "test": "node --test tests/**/*.test.js"
   },
   "nodemonConfig": {
     "watch": [
@@ -33,6 +36,9 @@
     "libsodium-wrappers": "^0.8.4"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0",
     "nodemon": "^3.1.14"
   }
 }
