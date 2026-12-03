@@ -9,6 +9,8 @@ Azan (Call To Prayer) Discord Bot (`discord.js` v14 ESM) designed for Singapore 
 - [Architecture & Project Structure](docs/architecture.md)
 - [Bot Commands Reference](docs/commands.md)
 - [Data & Security Standards](docs/security.md)
+- [Branching Strategy & CI Pipeline](docs/branching-and-ci.md)
+- [Testing & Verification Reference](docs/testing.md)
 - [Future MCP Integration Roadmap](docs/mcp-roadmap.md)
 
 ## Quick Start
