@@ -10,7 +10,7 @@ This roadmap defines the implementation order for **Azan Bot 1.0** (excluding MC
 
 - [x] **CI Pipeline & Lint Confidence Gate** (`.github/workflows/ci.yml`, `scripts/lint-gate.js`, `tests/`)
 - [x] **Milestone 1: AlAdhan Prayer Times API Integration & Strict `.env` Validation** (`src/config/env.js`, `src/schemas/aladhan.schema.js`, `src/providers/aladhan.provider.js`, `scripts/test-aladhan-live.js`)
-- [ ] **Milestone 2: Versioned SQLite Storage & `/status` Health Check**
+- [x] **Milestone 2: Versioned SQLite Storage & `/status` Health Check** (`src/config/env.js`, `src/storage/`, `src/services/status.service.js`, `src/commands/utility/status.js`, `src/index.js`)
 - [ ] **Milestone 3: Prayer Cache Layer & `/list-azan-timings`**
 - [ ] **Milestone 4: Timezone-Aware Prayer Window Engine & `/current-prayer`**
 - [ ] **Milestone 5: Multi-Guild Azan List (`/manage-member`)**
@@ -69,16 +69,17 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ---
 
-## Milestone 2: Versioned SQLite Storage & `/status` Health Check
+## Milestone 2: Versioned SQLite Storage & `/status` Health Check (Done)
 
-**Description:** Set up versioned SQLite persistence, graceful `SIGINT`/`SIGTERM` shutdown, and the `/status` health-check command.
+**Description:** Set up versioned SQLite persistence, startup `.env`-to-database sync and crosschecking, graceful `SIGINT`/`SIGTERM` shutdown, and the `/status` health-check command.
 
 ### Checklist
-- [ ] Add `DATABASE_PATH` to `src/config/env.js` and `.env.example`.
-- [ ] Create `src/storage/database.js` (`WAL` mode + `PRAGMA foreign_keys = ON`).
-- [ ] Create `src/storage/migrations.js` (`schema_migrations`, `guild_settings`, `azan_members`, `prayer_times_cache`).
-- [ ] Create `src/services/status.service.js` and update `src/commands/utility/status.js` (`EmbedBuilder`, `MessageFlags.Ephemeral`).
-- [ ] Register `SIGINT`/`SIGTERM` cleanup in `src/index.js`.
+- [x] Add `DATABASE_PATH` to `src/config/env.js` and `.env.example`.
+- [x] Create `src/storage/database.js` (`WAL` mode + `PRAGMA foreign_keys = ON`).
+- [x] Create `src/storage/migrations.js` (`schema_migrations`, `guild_settings`, `azan_members`, `prayer_times_cache`).
+- [x] Create `src/storage/env-sync.js` (non-overwriting startup `.env`-to-DB sync & crosscheck).
+- [x] Create `src/services/status.service.js` and update `src/commands/utility/status.js` (`EmbedBuilder`, `MessageFlags.Ephemeral`).
+- [x] Register `SIGINT`/`SIGTERM` cleanup in `src/index.js`.
 
 ### Libraries Affected
 - `node:sqlite` (built-in Node.js `v22.5+`; swap only `database.js` if targeting `better-sqlite3`)
@@ -93,11 +94,11 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ## Milestone 3: Prayer Cache Layer & `/list-azan-timings`
 
-**Description:** Cache monthly/daily AlAdhan timings in SQLite (`prayer_times_cache`) so repeated calls avoid unnecessary API traffic, and implement `/list-azan-timings`.
+**Description:** Cache monthly AlAdhan timings (`28–31` days per GET request) in SQLite (`prayer_times_cache`) so daily operations make zero API requests, prefetching next month when `<= 3` days remain, and implement `/list-azan-timings`.
 
 ### Checklist
-- [ ] Create `src/storage/prayer-cache.repo.js` (`getByDate`, `save`, `saveMonth`).
-- [ ] Create `src/services/prayer-times.service.js` (cache-first lookup delegating to `aladhan.provider.js`).
+- [ ] Create `src/storage/prayer-cache.repo.js` (`getByDate`, `save`, `saveMonth`, `countRemainingCachedDays`).
+- [ ] Create `src/services/prayer-times.service.js` (cache-first lookup + monthly cache-ahead via `fetchCalendarByMonth`).
 - [ ] Update `src/commands/prayer/list-azan-timings.js` to display `Subuh`, `Syuruk`, `Zohor`, `Asar`, `Maghrib`, `Isyak`, Gregorian & Hijri date.
 
 ### Libraries Affected
@@ -153,7 +154,7 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 ### Checklist
 - [ ] Create `src/storage/guild-settings.repo.js` (`getByGuildId`, `upsert`, `listActiveGuilds`).
 - [ ] Create `src/services/guild-settings.service.js`.
-- [ ] Update `src/commands/settings/mode.js`, `src/commands/settings/manage-azan.js`, and `src/commands/settings/manage-reminder.js`.
+- [ ] Update `src/commands/settings/mode.js`, `src/commands/settings/manage-azan.js`, and `src/commands/settings/manage-reminder.js` (calling `schedulerService.refreshGuildReminders(guildId)` when settings change).
 
 ### Libraries Affected
 - `node:sqlite`, `discord.js` (`ChannelType.GuildText`, `ChannelType.GuildAnnouncement`, `PermissionFlagsBits.ManageGuild`)
@@ -186,14 +187,16 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ## Milestone 8: Automated "When Azan Hits" Scheduler & Dispatcher
 
-**Description:** Implement the core automated workflow from [AzanBot-Workflow.png](AzanBot-Workflow.png): check Azan list -> check all VCs for enrolled users -> join VC & play Azan (`If Have Users`) or send a text announcement (`If No Users`), plus upcoming prayer reminders.
+**Description:** Implement the event-driven `croner` scheduling control flow (see [docs/control-flow.md](docs/control-flow.md)) and the core workflow from [AzanBot-Workflow.png](AzanBot-Workflow.png): monthly prefetch cron (`0 1 28 * *`), daily midnight cron (`0 0 * * *`) arming exact Azan & reminder jobs from SQLite, and VC-vs-announcement dispatch.
 
 ### Checklist
+- [ ] Install `croner` (`npm install croner`).
 - [ ] Create `src/services/azan-dispatcher.service.js` (multi-VC highest-count tie-breaker + announcement channel fallback).
-- [ ] Create `src/services/scheduler.service.js` (15s poll loop with `YYYY-MM-DD:azan:guildId:prayer` deduplication).
-- [ ] Start scheduler in `src/events/clientReady.js` and stop cleanly on shutdown in `src/index.js`.
+- [ ] Create `src/services/scheduler.service.js` (`croner` monthly prefetch, midnight daily job arming in `ALADHAN_TIMEZONE`, and `refreshGuildReminders(guildId)`).
+- [ ] Start scheduler in `src/events/clientReady.js` and stop all cron jobs cleanly on shutdown in `src/index.js`.
 
 ### Libraries Affected
+- `croner`
 - `discord.js` (`Events.ClientReady`, `ChannelType.GuildVoice`, `ChannelType.GuildStageVoice`, `EmbedBuilder`), `@discordjs/voice`
 
 ### Manual Testing

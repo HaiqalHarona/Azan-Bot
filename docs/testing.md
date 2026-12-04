@@ -10,6 +10,8 @@
 | `npm run lint` | `src/`, `tests/`, `scripts/` | No *(used locally)* | Standard ESLint check |
 | `npm run lint:ci` | `src/`, `tests/`, `scripts/` | Yes | ESLint gate requiring `>= 70%` confidence and `0` fatal errors |
 | `npm run test:aladhan` | Live AlAdhan API (`scripts/test-aladhan-live.js`) | **No** | Tests live `timingsByCity` and `calendarByCity` using `.env` values |
+| `npm run db:override` | Local SQLite (`scripts/db-override.js`) | **No** | Overwrites `guild_settings` & migrates `azan_members` to `.env` (supports `-- --dry-run`) |
+| `npm run db:clean` | Local SQLite (`scripts/db-clean.js`) | **No** | Clears runtime rows in `guild_settings`, `azan_members`, `prayer_times_cache` (supports `-- --table <name>`) |
 | `/test vc-id:<id>` | Discord Voice Channel *(in Discord)* | No | Joins VC by ID with DAVE E2EE and plays test audio |
 
 ---

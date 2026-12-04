@@ -48,3 +48,28 @@ export function parseAladhanEnv(rawEnv = process.env) {
     timezone: result.data.ALADHAN_TIMEZONE,
   });
 }
+
+export const StorageEnvSchema = z.object({
+  DATABASE_PATH: requiredString('DATABASE_PATH'),
+});
+
+/**
+ * Parses storage environment parameters with zero fallback defaults.
+ * Throws a precise multi-line error naming every missing or invalid variable.
+ * @param {Record<string, string | undefined>} [rawEnv]
+ */
+export function parseStorageEnv(rawEnv = process.env) {
+  const result = StorageEnvSchema.safeParse(rawEnv);
+  if (!result.success) {
+    const details = result.error.issues
+      .map((issue) => ` - ${issue.path.join('.') || 'env'}: ${issue.message}`)
+      .join('\n');
+    throw new Error(
+      `[Startup Config Error] Missing or invalid Storage environment parameters:\n${details}`,
+    );
+  }
+
+  return Object.freeze({
+    databasePath: result.data.DATABASE_PATH,
+  });
+}

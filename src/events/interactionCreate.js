@@ -1,4 +1,5 @@
 import { Events, MessageFlags } from 'discord.js';
+import { evaluateCommandEnvGuard } from '../services/status.service.js';
 
 export default {
   name: Events.InteractionCreate,
@@ -9,6 +10,18 @@ export default {
 
     if (!command) {
       console.error(`No command matching ${interaction.commandName} was found.`);
+      return;
+    }
+
+    const guard = evaluateCommandEnvGuard(
+      interaction.client?.services?.statusService,
+      interaction.commandName,
+    );
+    if (!guard.allowed) {
+      await interaction.reply({
+        content: guard.message,
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
 

@@ -36,10 +36,11 @@ Azan-Bot/
 
 ## Planned Workflow ("When Azan Hits")
 
-Based on `AzanBot-Workflow.png`:
+Based on `AzanBot-Workflow.png` (see [control-flow.md](control-flow.md) for the full lifecycle and `croner` scheduling design):
 
-1. Fetch/read daily Singapore prayer timings (`Subuh`, `Syuruk`, `Zohor`, `Asar`, `Maghrib`, `Isyak`) from the configured prayer provider in `src/providers/`.
-2. When an Azan time hits (and guild notifications are activated):
+1. Cache full monthly prayer timings (`Subuh`, `Syuruk`, `Zohor`, `Asar`, `Maghrib`, `Isyak`) from the configured prayer provider in `src/providers/` into SQLite (`1` GET request/month).
+2. Arm daily exact `croner` jobs at midnight (`ALADHAN_TIMEZONE`) from SQLite (`0` daily API calls).
+3. When an Azan time hits (and guild notifications are activated):
    - Query the guild's enrolled **Azan List**.
    - Scan all guild Voice Channels (VCs) for enrolled users.
    - **If enrolled users are in VC**: Bot joins the VC and plays the configured audio (`long`, `short`, or `chime`).
@@ -47,7 +48,11 @@ Based on `AzanBot-Workflow.png`:
 
 ## Dependencies to Add During Implementation
 
-- **Voice & DAVE E2EE** (when implementing `src/services/voice` & `/test`):
+- **Scheduler**:
+  ```bash
+  npm install croner
+  ```
+- **Voice & DAVE E2EE** *(already installed for `/test`)*:
   ```bash
   npm install @discordjs/voice @snazzah/davey @discordjs/opus ffmpeg-static libsodium-wrappers
   ```
