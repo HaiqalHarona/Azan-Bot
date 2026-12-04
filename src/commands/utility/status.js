@@ -4,6 +4,11 @@ import {
   MessageFlags,
   SlashCommandBuilder,
 } from 'discord.js';
+import {
+  buildErrorReplyPayload,
+  formatModeratorMentions,
+  resolveModeratorIds,
+} from '../../services/moderator-alert.service.js';
 
 const MAX_FIELD_VALUE_LENGTH = 1024;
 const COLOR_HEALTHY = 0x2ecc71;
@@ -56,17 +61,16 @@ export default {
    * @param {import('discord.js').ChatInputCommandInteraction} interaction
    */
   async execute(interaction) {
+    const moderatorIds = resolveModeratorIds(interaction.client);
     const statusService = interaction.client?.services?.statusService;
     if (!statusService) {
-      await interaction.reply({
-        content: 'Status service is unavailable.',
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.reply(buildErrorReplyPayload('Status service is unavailable.', moderatorIds));
       return;
     }
 
     const snapshot = statusService.getHealthSnapshot();
     const isMismatch = snapshot.envCrosscheck?.status === 'mismatch';
+    const hasProblem = !snapshot.healthy || isMismatch;
     const color = !snapshot.healthy
       ? COLOR_UNHEALTHY
       : isMismatch
@@ -115,7 +119,14 @@ export default {
       )
       .setTimestamp();
 
+    const mentions = hasProblem ? formatModeratorMentions(moderatorIds) : '';
     await interaction.reply({
+      ...(mentions
+        ? {
+            content: `Attention ${mentions}`,
+            allowedMentions: { users: [...moderatorIds] },
+          }
+        : {}),
       embeds: [embed],
       flags: MessageFlags.Ephemeral,
     });

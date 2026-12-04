@@ -4,16 +4,18 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import dotenv from 'dotenv';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
-import { parseAladhanEnv, parseStorageEnv } from './config/env.js';
+import { parseAladhanEnv, parseModeratorIds, parseStorageEnv } from './config/env.js';
 import { createStatusService } from './services/status.service.js';
 import { openDatabase } from './storage/database.js';
 import { syncEnvToDatabase } from './storage/env-sync.js';
 
 let aladhanConfig;
 let storageConfig;
+let moderatorIds;
 try {
   aladhanConfig = parseAladhanEnv(process.env);
   storageConfig = parseStorageEnv(process.env);
+  moderatorIds = parseModeratorIds(process.env);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -81,6 +83,8 @@ try {
     db,
     aladhanConfig,
     storageConfig,
+    moderatorIds,
+    getModeratorIds: () => parseModeratorIds(readLiveEnv()),
     envSyncResult,
     statusService,
   };

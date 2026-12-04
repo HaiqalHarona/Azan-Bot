@@ -120,26 +120,30 @@ describe('Challenger regression: .env-to-DB boundary & /status embed probes', ()
     }
   });
 
-  it('truncates >1024-char databaseStatus and prayerProviderSummary in /status EmbedBuilder without RangeError', async () => {
+  it('keeps >1024-char .env/DB secrets out of /status and truncates oversized snapshot fields without RangeError', async () => {
     const { db } = openDatabase(':memory:');
     try {
       const longGuild = 'g'.repeat(600);
+      const longChannel = 'c'.repeat(1200);
+      const longTimezone = 't'.repeat(1200);
       db.prepare(
         "INSERT INTO guild_settings (guild_id, announcement_channel_id) VALUES (?, 'short')",
       ).run(longGuild);
 
       const statusService = createStatusService({
         db,
-        aladhanConfig: { city: 'Singapore', country: 'SG', method: 11, timezone: 't'.repeat(1200) },
+        aladhanConfig: { city: 'Singapore', country: 'SG', method: 11, timezone: longTimezone },
         client: { uptime: 60_000, ws: { ping: 12 } },
         rawEnv: {
           GUILD_ID: longGuild,
-          ANNOUNCEMENT_CHANNEL_ID: 'c'.repeat(1200),
+          ANNOUNCEMENT_CHANNEL_ID: longChannel,
         },
       });
 
       const snapshot = statusService.getHealthSnapshot();
-      assert.equal(snapshot.databaseStatus.length > 1024, true);
+      assert.equal(snapshot.databaseStatus.includes(longGuild), false);
+      assert.equal(snapshot.databaseStatus.includes(longChannel), false);
+      assert.equal(snapshot.prayerProviderSummary.includes(longTimezone), false);
 
       let replyPayload = null;
       await statusCommand.execute({
@@ -151,6 +155,36 @@ describe('Challenger regression: .env-to-DB boundary & /status embed probes', ()
 
       const fields = replyPayload.embeds[0].toJSON().fields;
       for (const field of fields) {
+        assert.equal(field.value.length <= 1024, true);
+        assert.equal(field.value.includes(longGuild), false);
+        assert.equal(field.value.includes(longChannel), false);
+        assert.equal(field.value.includes(longTimezone), false);
+      }
+
+      let truncatedReply = null;
+      await statusCommand.execute({
+        client: {
+          services: {
+            statusService: {
+              getHealthSnapshot: () => ({
+                healthy: false,
+                botStatus: 'Degraded',
+                databaseStatus: 'd'.repeat(1500),
+                schemaVersion: 2,
+                uptimeSeconds: 10,
+                wsPingMs: 5,
+                prayerProviderSummary: 'p'.repeat(1500),
+                envCrosscheck: { status: 'mismatch', inSync: false },
+              }),
+            },
+          },
+        },
+        async reply(payload) {
+          truncatedReply = payload;
+        },
+      });
+
+      for (const field of truncatedReply.embeds[0].toJSON().fields) {
         assert.equal(field.value.length <= 1024, true);
       }
     } finally {

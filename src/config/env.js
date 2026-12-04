@@ -73,3 +73,32 @@ export function parseStorageEnv(rawEnv = process.env) {
     databasePath: result.data.DATABASE_PATH,
   });
 }
+
+const SNOWFLAKE_REGEX = /^\d{17,20}$/;
+
+/**
+ * Parses an optional comma-separated list of Discord Moderator User IDs from env.
+ * Returns an empty frozen array if unset/empty; throws on invalid non-Snowflake IDs.
+ * @param {Record<string, string | undefined>} [rawEnv]
+ * @returns {readonly string[]}
+ */
+export function parseModeratorIds(rawEnv = process.env) {
+  const raw = rawEnv?.MODERATOR_IDS;
+  if (raw === undefined || raw === null || String(raw).trim().length === 0) {
+    return Object.freeze([]);
+  }
+
+  const ids = String(raw)
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const invalid = ids.filter((id) => !SNOWFLAKE_REGEX.test(id));
+  if (invalid.length > 0) {
+    throw new Error(
+      '[Startup Config Error] MODERATOR_IDS must be comma-separated 17-20 digit Discord user IDs.',
+    );
+  }
+
+  return Object.freeze([...new Set(ids)]);
+}

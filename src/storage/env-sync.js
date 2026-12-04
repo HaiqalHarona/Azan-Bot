@@ -220,7 +220,7 @@ export function crosscheckEnvWithDatabase(db, rawEnv = process.env) {
       matchedColumns: [],
       mismatches,
       invalidEnvKeys,
-      summary: `No guild_settings row found in database for GUILD_ID ${guildId}.${invalidKeysSuffix}`,
+      summary: `No guild_settings row found in database for configured GUILD_ID.${invalidKeysSuffix}`,
     };
   }
 
@@ -257,17 +257,12 @@ export function crosscheckEnvWithDatabase(db, rawEnv = process.env) {
 
   let summary;
   if (inSync) {
-    summary = `Database values match and are up to date with .env (guild ${row.guild_id}; checked: ${matchedColumns.join(', ')}).`;
+    summary = `Database values match and are up to date with .env (checked: ${matchedColumns.join(', ')}).`;
   } else {
     const parts = [];
     if (mismatches.length > 0) {
-      const mismatchDetails = mismatches
-        .map(
-          (m) =>
-            `${m.column} [db=${JSON.stringify(m.dbValue)}, env(${m.envKey})=${JSON.stringify(m.envValue)}]`,
-        )
-        .join('; ');
-      parts.push(`Mismatches for guild ${row.guild_id}: ${mismatchDetails}`);
+      const mismatchColumns = mismatches.map((m) => m.column).join(', ');
+      parts.push(`Mismatched fields: ${mismatchColumns}`);
     }
     if (invalidEnvKeys.length > 0) {
       parts.push(`Invalid .env keys ignored: ${formatInvalidKeys(invalidEnvKeys)}`);

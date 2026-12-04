@@ -1,4 +1,8 @@
-import { Events, MessageFlags } from 'discord.js';
+import { Events } from 'discord.js';
+import {
+  buildErrorReplyPayload,
+  resolveModeratorIds,
+} from '../services/moderator-alert.service.js';
 import { evaluateCommandEnvGuard } from '../services/status.service.js';
 
 export default {
@@ -13,15 +17,14 @@ export default {
       return;
     }
 
+    const moderatorIds = resolveModeratorIds(interaction.client);
     const guard = evaluateCommandEnvGuard(
       interaction.client?.services?.statusService,
       interaction.commandName,
+      moderatorIds,
     );
     if (!guard.allowed) {
-      await interaction.reply({
-        content: guard.message,
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.reply(guard.payload);
       return;
     }
 
@@ -29,10 +32,10 @@ export default {
       await command.execute(interaction);
     } catch (error) {
       console.error(error);
-      const response = {
-        content: 'There was an error while executing this command!',
-        flags: MessageFlags.Ephemeral,
-      };
+      const response = buildErrorReplyPayload(
+        'There was an error while executing this command!',
+        moderatorIds,
+      );
       if (interaction.replied || interaction.deferred) {
         await interaction.followUp(response);
       } else {

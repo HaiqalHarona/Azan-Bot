@@ -4,6 +4,10 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
+import {
+  buildErrorReplyPayload,
+  resolveModeratorIds,
+} from '../../services/moderator-alert.service.js';
 import { playTestAudio } from '../../services/voice.service.js';
 
 const SNOWFLAKE_REGEX = /^\d{17,20}$/;
@@ -22,20 +26,23 @@ export default {
    * @param {import('discord.js').ChatInputCommandInteraction} interaction
    */
   async execute(interaction) {
+    const moderatorIds = resolveModeratorIds(interaction.client);
+
     if (!interaction.guild) {
-      await interaction.reply({
-        content: 'This command can only be used inside a server.',
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.reply(
+        buildErrorReplyPayload('This command can only be used inside a server.', moderatorIds),
+      );
       return;
     }
 
     const vcId = interaction.options.getString('vc-id', true).trim();
     if (!SNOWFLAKE_REGEX.test(vcId)) {
-      await interaction.reply({
-        content: 'Invalid voice channel ID format. Expected a 17-20 digit Discord ID.',
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.reply(
+        buildErrorReplyPayload(
+          'Invalid voice channel ID format. Expected a 17-20 digit Discord ID.',
+          moderatorIds,
+        ),
+      );
       return;
     }
 
@@ -44,10 +51,12 @@ export default {
       (await interaction.guild.channels.fetch(vcId).catch(() => null));
 
     if (!channel || !channel.isVoiceBased()) {
-      await interaction.reply({
-        content: `Could not find a voice channel with ID \`${vcId}\` in this server.`,
-        flags: MessageFlags.Ephemeral,
-      });
+      await interaction.reply(
+        buildErrorReplyPayload(
+          `Could not find a voice channel with ID \`${vcId}\` in this server.`,
+          moderatorIds,
+        ),
+      );
       return;
     }
 
@@ -58,10 +67,12 @@ export default {
         !perms?.has(PermissionFlagsBits.Connect) ||
         !perms?.has(PermissionFlagsBits.Speak)
       ) {
-        await interaction.reply({
-          content: `I lack **Connect** or **Speak** permissions in **${channel.name}**.`,
-          flags: MessageFlags.Ephemeral,
-        });
+        await interaction.reply(
+          buildErrorReplyPayload(
+            `I lack **Connect** or **Speak** permissions in **${channel.name}**.`,
+            moderatorIds,
+          ),
+        );
         return;
       }
     }
