@@ -1,9 +1,10 @@
 import { ENV_MISMATCH_REMEDIATION, crosscheckEnvWithDatabase } from '../storage/env-sync.js';
+import { buildErrorReplyPayload } from './moderator-alert.service.js';
 
 export const ENV_GUARD_EXEMPT_COMMANDS = new Set(['test', 'status']);
 
 /**
- * Formats the database connection and `.env` crosscheck status for display.
+ * Formats the database connection and `.env` crosscheck status for display without exposing raw values or IDs.
  * @param {ReturnType<typeof crosscheckEnvWithDatabase> | null | undefined} crosscheck
  * @returns {string}
  */
@@ -33,30 +34,29 @@ export function formatDatabaseStatus(crosscheck) {
 
 /**
  * Checks whether a slash command is permitted when `.env` and SQLite differ.
- * Allows `/test` and `/status` even on mismatch; blocks all other commands with remediation details.
+ * Allows `/test` and `/status` even on mismatch; blocks all other commands with a confidential error and moderator pings.
  * @param {ReturnType<typeof createStatusService> | null | undefined} statusService
  * @param {string} commandName
- * @returns {{ allowed: true } | { allowed: false, message: string, snapshot: ReturnType<ReturnType<typeof createStatusService>['getHealthSnapshot']> }}
+ * @param {readonly string[]} [moderatorIds]
  */
-export function evaluateCommandEnvGuard(statusService, commandName) {
+export function evaluateCommandEnvGuard(statusService, commandName, moderatorIds = []) {
   if (ENV_GUARD_EXEMPT_COMMANDS.has(commandName) || !statusService) {
     return { allowed: true };
   }
 
   const snapshot = statusService.getHealthSnapshot();
   if (snapshot.envCrosscheck?.status === 'mismatch') {
-    const rawMessage = [
+    const baseMessage = [
       `Command \`/${commandName}\` is disabled because \`.env\` values do not match the database.`,
-      `Details: ${snapshot.envCrosscheck.summary}`,
       `Suggested fix: ${ENV_MISMATCH_REMEDIATION}`,
     ].join('\n');
-    const message =
-      rawMessage.length <= 2000 ? rawMessage : `${rawMessage.slice(0, 1997)}...`;
+    const payload = buildErrorReplyPayload(baseMessage, moderatorIds);
 
     return {
       allowed: false,
       snapshot,
-      message,
+      message: payload.content,
+      payload,
     };
   }
 
@@ -89,9 +89,7 @@ export function createStatusService({
       typeof rawPing === 'number' && Number.isFinite(rawPing) && rawPing >= 0
         ? Math.round(rawPing)
         : null;
-    const prayerProviderSummary = aladhanConfig
-      ? `${aladhanConfig.city}, ${aladhanConfig.country} (Method ${aladhanConfig.method}, ${aladhanConfig.timezone})`
-      : 'Not configured';
+    const prayerProviderSummary = aladhanConfig ? 'Configured (AlAdhan API)' : 'Not configured';
 
     try {
       if (!db || db.isOpen === false || typeof db.prepare !== 'function') {

@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MessageFlags } from 'discord.js';
 import interactionCreateEvent from '../src/events/interactionCreate.js';
+import testCommand from '../src/commands/dev/test.js';
 import statusCommand from '../src/commands/utility/status.js';
+import { parseModeratorIds } from '../src/config/env.js';
+import { buildErrorReplyPayload } from '../src/services/moderator-alert.service.js';
 import {
   createStatusService,
   evaluateCommandEnvGuard,
@@ -75,7 +78,7 @@ describe('Status service health snapshots', () => {
       assert.equal(snapshot.wsPingMs, 42);
       assert.equal(
         snapshot.prayerProviderSummary,
-        'Singapore, SG (Method 11, Asia/Singapore)',
+        'Configured (AlAdhan API)',
       );
       assert.match(snapshot.databaseStatus, /^Connected/);
       assert.match(snapshot.databaseStatus, /Database values match and are up to date with \.env/);
@@ -263,7 +266,7 @@ describe('/status command handler', () => {
       assert.match(fieldsByName.get('Database'), /Connected — Database values match and are up to date with \.env/);
       assert.equal(fieldsByName.get('Schema Version'), 'v2');
       assert.equal(fieldsByName.get('WebSocket Ping'), '27 ms');
-      assert.equal(fieldsByName.get('Prayer Provider'), 'Singapore, SG (Method 11, Asia/Singapore)');
+      assert.equal(fieldsByName.get('Prayer Provider'), 'Configured (AlAdhan API)');
     } finally {
       db.close();
     }
@@ -355,6 +358,142 @@ describe('Command mismatch guard (interactionCreate & evaluateCommandEnvGuard)',
       );
       assert.equal(statusFields.get('Bot Status'), 'Mismatch (.env != DB)');
       assert.match(statusFields.get('Database'), /npm run db:override/);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('parseModeratorIds and moderator error alerts', () => {
+  it('parses empty or comma-separated Discord snowflake IDs and rejects invalid values', () => {
+    assert.deepEqual(parseModeratorIds({}), []);
+    assert.deepEqual(parseModeratorIds({ MODERATOR_IDS: '  ,  ' }), []);
+    assert.deepEqual(
+      parseModeratorIds({
+        MODERATOR_IDS: ' 111111111111111111, 222222222222222222 ,111111111111111111 ',
+      }),
+      ['111111111111111111', '222222222222222222'],
+    );
+    assert.throws(
+      () => parseModeratorIds({ MODERATOR_IDS: '111111111111111111,not-a-snowflake' }),
+      /\[Startup Config Error\].*MODERATOR_IDS/,
+    );
+  });
+
+  it('hides guild_id, .env values, and DB values from Discord outputs while pinging moderators', async () => {
+    const { db } = openDatabase(':memory:');
+    try {
+      const dbGuildId = '111222333444555666';
+      const envGuildId = '999888777666555444';
+      const dbChannelId = '123123123123123123';
+      const envChannelId = '456456456456456456';
+      const modIds = ['777777777777777777', '888888888888888888'];
+
+      db.prepare(
+        'INSERT INTO guild_settings (guild_id, announcement_channel_id) VALUES (?, ?)',
+      ).run(dbGuildId, dbChannelId);
+
+      const statusService = createStatusService({
+        db,
+        aladhanConfig: {
+          ...SAMPLE_ALADHAN_CONFIG,
+          city: 'SecretCityName',
+          timezone: 'Secret/Timezone',
+        },
+        client: { uptime: 15_000, ws: { ping: 20 } },
+        rawEnv: {
+          GUILD_ID: envGuildId,
+          ANNOUNCEMENT_CHANNEL_ID: envChannelId,
+        },
+      });
+
+      const snapshot = statusService.getHealthSnapshot();
+      assert.equal(snapshot.healthy, true);
+      assert.equal(snapshot.envCrosscheck.status, 'mismatch');
+      assert.equal(snapshot.envCrosscheck.inSync, false);
+      for (const secret of [
+        dbGuildId,
+        envGuildId,
+        dbChannelId,
+        envChannelId,
+        'SecretCityName',
+        'Secret/Timezone',
+      ]) {
+        assert.equal(snapshot.databaseStatus.includes(secret), false);
+        assert.equal(snapshot.prayerProviderSummary.includes(secret), false);
+      }
+
+      const guard = evaluateCommandEnvGuard(statusService, 'list-azan-timings', modIds);
+      assert.equal(guard.allowed, false);
+      for (const secret of [dbGuildId, envGuildId, dbChannelId, envChannelId]) {
+        assert.equal(guard.message.includes(secret), false);
+        assert.equal(guard.payload.content.includes(secret), false);
+      }
+      assert.match(guard.payload.content, /<@777777777777777777> <@888888888888888888>/);
+      assert.deepEqual(guard.payload.allowedMentions, { users: modIds });
+
+      let statusReply = null;
+      await statusCommand.execute({
+        client: { services: { statusService, moderatorIds: modIds } },
+        async reply(payload) {
+          statusReply = payload;
+        },
+      });
+      assert.match(statusReply.content, /<@777777777777777777> <@888888888888888888>/);
+      assert.deepEqual(statusReply.allowedMentions, { users: modIds });
+
+      let crashReply = null;
+      const originalConsoleError = console.error;
+      console.error = () => {};
+      try {
+        await interactionCreateEvent.execute({
+          isChatInputCommand: () => true,
+          commandName: 'test',
+          replied: false,
+          deferred: false,
+          client: {
+            commands: new Map([
+              [
+                'test',
+                {
+                  async execute() {
+                    throw new Error('Simulated failure');
+                  },
+                },
+              ],
+            ]),
+            services: { statusService, moderatorIds: modIds },
+          },
+          async reply(payload) {
+            crashReply = payload;
+          },
+        });
+      } finally {
+        console.error = originalConsoleError;
+      }
+
+      assert.equal(crashReply.flags, MessageFlags.Ephemeral);
+      assert.match(crashReply.content, /<@777777777777777777> <@888888888888888888>/);
+      assert.deepEqual(crashReply.allowedMentions, { users: modIds });
+
+      let testErrorReply = null;
+      await testCommand.execute({
+        inGuild: () => false,
+        guildId: null,
+        guild: null,
+        options: { getString: () => null, getChannel: () => null },
+        client: { services: { moderatorIds: modIds } },
+        async reply(payload) {
+          testErrorReply = payload;
+        },
+      });
+      assert.equal(testErrorReply.flags, MessageFlags.Ephemeral);
+      assert.match(testErrorReply.content, /<@777777777777777777> <@888888888888888888>/);
+      assert.deepEqual(testErrorReply.allowedMentions, { users: modIds });
+
+      const truncatedPayload = buildErrorReplyPayload('x'.repeat(2500), modIds);
+      assert.equal(truncatedPayload.content.length <= 2000, true);
+      assert.match(truncatedPayload.content, /<@777777777777777777>/);
     } finally {
       db.close();
     }
