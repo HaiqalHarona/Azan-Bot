@@ -11,6 +11,7 @@ import {
   createAudioResource,
   entersState,
   getVoiceConnection,
+  getVoiceConnections,
   joinVoiceChannel,
 } from '@discordjs/voice';
 
@@ -27,7 +28,15 @@ const TEST_AUDIO_CANDIDATES = [
   'azan-long.mp3',
   'chime.mp3',
 ];
+const AZAN_AUDIO_CANDIDATES = {
+  long: ['azan-long.mp3', 'azan-long.wav'],
+  short: ['azan-short.mp3', 'azan-short.wav'],
+  chime: ['chime.mp3', 'chime.wav'],
+};
 const VOICE_READY_TIMEOUT_MS = 15_000;
+
+/** @type {Map<string, () => void>} */
+const activeCleanups = new Map();
 
 /**
  * Generates a 2.5-second 48kHz stereo 16-bit PCM chime buffer (C5-E5-G5 harmonic bell).
@@ -82,16 +91,70 @@ export function resolveTestAudioResource() {
 }
 
 /**
- * Joins a Discord voice channel, completes the DAVE E2EE handshake, plays test audio,
- * and disconnects automatically once playback finishes.
+ * Normalizes and validates an Azan audio mode.
+ * @param {string} [mode]
+ * @returns {'long' | 'short' | 'chime'}
+ */
+function normalizeAudioMode(mode = 'long') {
+  if (typeof mode !== 'string') {
+    throw new Error(`[Voice Error] Unsupported audio mode: ${String(mode)}`);
+  }
+  const normalized = mode.trim().toLowerCase();
+  if (!Object.hasOwn(AZAN_AUDIO_CANDIDATES, normalized)) {
+    throw new Error(`[Voice Error] Unsupported audio mode: ${mode}`);
+  }
+  return /** @type {'long' | 'short' | 'chime'} */ (normalized);
+}
+
+/**
+ * Resolves an Azan audio file for the given mode from `audioDir` or falls back to a synthesized PCM chime.
+ * @param {'long' | 'short' | 'chime' | string} [mode]
+ * @param {string} [audioDir]
+ */
+export function resolveAzanAudioResource(mode = 'long', audioDir = AUDIO_DIR) {
+  const normalizedMode = normalizeAudioMode(mode);
+  const candidates = AZAN_AUDIO_CANDIDATES[normalizedMode];
+
+  for (const filename of candidates) {
+    const filePath = path.join(audioDir, filename);
+    if (fs.existsSync(filePath)) {
+      return {
+        label: filename,
+        mode: normalizedMode,
+        fallback: false,
+        resource: createAudioResource(filePath),
+      };
+    }
+  }
+
+  console.warn(
+    `[Voice] Audio file for mode "${normalizedMode}" not found in ${audioDir}; falling back to synthesized PCM chime.`,
+  );
+  const pcmStream = Readable.from([buildChimePcmBuffer()]);
+  return {
+    label: `synthesized-${normalizedMode}-chime (PCM)`,
+    mode: normalizedMode,
+    fallback: true,
+    resource: createAudioResource(pcmStream, { inputType: StreamType.Raw }),
+  };
+}
+
+/**
+ * Shared DAVE-compliant voice join + playback lifecycle helper with idempotent per-guild cleanup.
  * @param {{
  *   guildId: string,
  *   channelId: string,
  *   adapterCreator: import('@discordjs/voice').DiscordGatewayAdapterCreator,
+ *   resolveResource: () => { label: string, resource: import('@discordjs/voice').AudioResource },
  * }} params
  * @returns {Promise<{ sourceLabel: string }>}
  */
-export async function playTestAudio({ guildId, channelId, adapterCreator }) {
+async function joinAndPlayResource({ guildId, channelId, adapterCreator, resolveResource }) {
+  const existingCleanup = activeCleanups.get(guildId);
+  if (existingCleanup) {
+    existingCleanup();
+  }
+
   const existing = getVoiceConnection(guildId);
   if (existing && existing.state.status !== VoiceConnectionStatus.Destroyed) {
     existing.destroy();
@@ -110,12 +173,33 @@ export async function playTestAudio({ guildId, channelId, adapterCreator }) {
     },
   });
 
+  let cleanedUp = false;
   const cleanup = () => {
-    player.stop(true);
+    if (cleanedUp) {
+      return;
+    }
+    cleanedUp = true;
+
+    if (activeCleanups.get(guildId) === cleanup) {
+      activeCleanups.delete(guildId);
+    }
+
+    try {
+      player.stop(true);
+    } catch {
+      // ignore player stop errors during teardown
+    }
+
     if (connection.state.status !== VoiceConnectionStatus.Destroyed) {
-      connection.destroy();
+      try {
+        connection.destroy();
+      } catch {
+        // ignore connection destroy errors during teardown
+      }
     }
   };
+
+  activeCleanups.set(guildId, cleanup);
 
   player.once(AudioPlayerStatus.Idle, cleanup);
   player.on('error', (error) => {
@@ -124,6 +208,9 @@ export async function playTestAudio({ guildId, channelId, adapterCreator }) {
   });
 
   connection.on(VoiceConnectionStatus.Disconnected, async () => {
+    if (cleanedUp || connection.state.status === VoiceConnectionStatus.Destroyed) {
+      return;
+    }
     try {
       await Promise.race([
         entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
@@ -136,7 +223,7 @@ export async function playTestAudio({ guildId, channelId, adapterCreator }) {
 
   try {
     await entersState(connection, VoiceConnectionStatus.Ready, VOICE_READY_TIMEOUT_MS);
-    const { label, resource } = resolveTestAudioResource();
+    const { label, resource } = resolveResource();
     connection.subscribe(player);
     player.play(resource);
     return { sourceLabel: label };
@@ -144,4 +231,101 @@ export async function playTestAudio({ guildId, channelId, adapterCreator }) {
     cleanup();
     throw error;
   }
+}
+
+/**
+ * Joins a Discord voice channel, completes the DAVE E2EE handshake, plays test audio,
+ * and disconnects automatically once playback finishes.
+ * @param {{
+ *   guildId: string,
+ *   channelId: string,
+ *   adapterCreator: import('@discordjs/voice').DiscordGatewayAdapterCreator,
+ * }} params
+ * @returns {Promise<{ sourceLabel: string }>}
+ */
+export async function playTestAudio({ guildId, channelId, adapterCreator }) {
+  return joinAndPlayResource({
+    guildId,
+    channelId,
+    adapterCreator,
+    resolveResource: resolveTestAudioResource,
+  });
+}
+
+/**
+ * Joins a Discord voice channel, completes the DAVE E2EE handshake, plays Azan audio
+ * matching the configured mode, and disconnects automatically once playback finishes.
+ * @param {{
+ *   guildId: string,
+ *   channelId: string,
+ *   adapterCreator: import('@discordjs/voice').DiscordGatewayAdapterCreator,
+ *   mode?: 'long' | 'short' | 'chime' | string,
+ * }} params
+ * @returns {Promise<{ sourceLabel: string }>}
+ */
+export async function playAzanAudio({ guildId, channelId, adapterCreator, mode = 'long' }) {
+  const normalizedMode = normalizeAudioMode(mode);
+  return joinAndPlayResource({
+    guildId,
+    channelId,
+    adapterCreator,
+    resolveResource: () => resolveAzanAudioResource(normalizedMode),
+  });
+}
+
+/**
+ * Stops active audio playback and destroys the voice connection for a guild, if present.
+ * @param {string} guildId
+ * @returns {boolean}
+ */
+export function leaveGuildVoice(guildId) {
+  let tornDown = false;
+
+  const activeCleanup = activeCleanups.get(guildId);
+  if (activeCleanup) {
+    activeCleanup();
+    tornDown = true;
+  }
+
+  const existing = getVoiceConnection(guildId);
+  if (existing && existing.state.status !== VoiceConnectionStatus.Destroyed) {
+    try {
+      existing.destroy();
+    } catch {
+      // ignore destroy errors during leave
+    }
+    tornDown = true;
+  }
+
+  return tornDown;
+}
+
+/**
+ * Tears down all active per-guild voice cleanups and any remaining voice connections.
+ * @returns {number} Count of cleaned up / destroyed connections.
+ */
+export function destroyAllConnections() {
+  let count = 0;
+
+  for (const cleanup of Array.from(activeCleanups.values())) {
+    try {
+      cleanup();
+    } catch {
+      // ignore individual cleanup errors during shutdown
+    }
+    count += 1;
+  }
+
+  for (const connection of getVoiceConnections().values()) {
+    if (connection && connection.state?.status !== VoiceConnectionStatus.Destroyed) {
+      try {
+        connection.destroy();
+      } catch {
+        // ignore destroy errors during shutdown
+      }
+      count += 1;
+    }
+  }
+
+  return count;
 }
