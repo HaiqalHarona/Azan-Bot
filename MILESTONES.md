@@ -11,13 +11,13 @@ This roadmap defines the implementation order for **Azan Bot 1.0** (excluding MC
 - [x] **CI Pipeline & Lint Confidence Gate** (`.github/workflows/ci.yml`, `scripts/lint-gate.js`, `tests/`)
 - [x] **Milestone 1: AlAdhan Prayer Times API Integration & Strict `.env` Validation** (`src/config/env.js`, `src/schemas/aladhan.schema.js`, `src/providers/aladhan.provider.js`, `scripts/test-aladhan-live.js`)
 - [x] **Milestone 2: Versioned SQLite Storage & `/status` Health Check** (`src/config/env.js`, `src/storage/`, `src/services/status.service.js`, `src/commands/utility/status.js`, `src/index.js`)
-- [ ] **Milestone 3: Prayer Cache Layer & `/list-azan-timings`**
-- [ ] **Milestone 4: Timezone-Aware Prayer Window Engine & `/current-prayer`**
-- [ ] **Milestone 5: Multi-Guild Azan List (`/manage-member`)**
-- [ ] **Milestone 6: Guild Settings (`/mode`, `/manage-azan`, `/manage-reminder`)**
+- [x] **Milestone 3: Prayer Cache Layer & `/list-azan-timings`** (`src/storage/prayer-cache.repo.js`, `src/services/prayer-times.service.js`, `src/commands/prayer/list-azan-timings.js`)
+- [x] **Milestone 4: Timezone-Aware Prayer Window Engine & `/current-prayer`** (`src/utils/time.js`, `src/services/prayer-times.service.js`, `src/commands/prayer/current-prayer.js`)
+- [x] **Milestone 5: Multi-Guild Azan List (`/manage-member`)**
+- [x] **Milestone 6: Guild Settings (`/mode`, `/manage-azan`, `/manage-reminder`)**
 - [x] **Milestone 7 (Part A): DAVE Voice Service & `/test <vc-id>` Playback** (`src/services/voice.service.js`, `src/commands/dev/test.js`, `Thunder_Sound_effect.wav`)
-- [ ] **Milestone 7 (Part B): Multi-Mode Audio Switching & Auto-Leave on Empty VC** (`src/events/voiceStateUpdate.js`)
-- [ ] **Milestone 8: Automated "When Azan Hits" Scheduler & Dispatcher**
+- [x] **Milestone 7 (Part B): Multi-Mode Audio Switching & Auto-Leave on Empty VC** (`src/services/voice.service.js`, `src/events/voiceStateUpdate.js`)
+- [x] **Milestone 8: Automated "When Azan Hits" Scheduler & Dispatcher** (`croner`, `src/services/scheduler.service.js`, `src/services/azan-dispatcher.service.js`, `src/storage/prayer-cache.repo.js`)
 - [ ] **Milestone 9: Shahada Guide (`/shahada`)**
 
 ---
@@ -92,14 +92,14 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ---
 
-## Milestone 3: Prayer Cache Layer & `/list-azan-timings`
+## Milestone 3: Prayer Cache Layer & `/list-azan-timings` (Done)
 
 **Description:** Cache monthly AlAdhan timings (`28–31` days per GET request) in SQLite (`prayer_times_cache`) so daily operations make zero API requests, prefetching next month when `<= 3` days remain, and implement `/list-azan-timings`.
 
 ### Checklist
-- [ ] Create `src/storage/prayer-cache.repo.js` (`getByDate`, `save`, `saveMonth`, `countRemainingCachedDays`).
-- [ ] Create `src/services/prayer-times.service.js` (cache-first lookup + monthly cache-ahead via `fetchCalendarByMonth`).
-- [ ] Update `src/commands/prayer/list-azan-timings.js` to display `Subuh`, `Syuruk`, `Zohor`, `Asar`, `Maghrib`, `Isyak`, Gregorian & Hijri date.
+- [x] Create `src/storage/prayer-cache.repo.js` (`getByDate`, `save`, `saveMonth`, `countRemainingCachedDays`).
+- [x] Create `src/services/prayer-times.service.js` (cache-first lookup + monthly cache-ahead via `fetchCalendarByMonth`).
+- [x] Update `src/commands/prayer/list-azan-timings.js` to display `Subuh`, `Syuruk`, `Zohor`, `Asar`, `Maghrib`, `Isyak`, Gregorian & Hijri date.
 
 ### Libraries Affected
 - `node:sqlite`, `discord.js` (`EmbedBuilder`)
@@ -110,14 +110,14 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ---
 
-## Milestone 4: Timezone-Aware Prayer Window Engine & `/current-prayer`
+## Milestone 4: Timezone-Aware Prayer Window Engine & `/current-prayer` (Done)
 
 **Description:** Calculate the active prayer window (Start time, End time, Time left, and Next prayer) accurately using the configured timezone (`ALADHAN_TIMEZONE`).
 
 ### Checklist
-- [ ] Create `src/utils/time.js` (`Intl.DateTimeFormat`, `HH:mm` math, duration formatting, overnight `Isyak -> Subuh` handling).
-- [ ] Add `getCurrentPrayerWindow(now, timeZone)` to `src/services/prayer-times.service.js`.
-- [ ] Update `src/commands/prayer/current-prayer.js` with formatted embed output.
+- [x] Create `src/utils/time.js` (`Intl.DateTimeFormat`, `HH:mm` math, duration formatting, overnight `Isyak -> Subuh` handling).
+- [x] Add `getCurrentPrayerWindow(now, timeZone)` to `src/services/prayer-times.service.js`.
+- [x] Update `src/commands/prayer/current-prayer.js` with formatted embed output.
 
 ### Libraries Affected
 - Native `Intl.DateTimeFormat`, `discord.js` (`EmbedBuilder`)
@@ -128,14 +128,14 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ---
 
-## Milestone 5: Multi-Guild Azan List (`/manage-member`)
+## Milestone 5: Multi-Guild Azan List (`/manage-member`) (Done)
 
 **Description:** Add and remove Discord user IDs in a guild's Azan notification list via `/manage-member <add|remove> <user>`.
 
 ### Checklist
-- [ ] Create `src/storage/azan-members.repo.js` (`add`, `remove`, `listByGuild`, `has`).
-- [ ] Create `src/services/azan-list.service.js`.
-- [ ] Update `src/commands/settings/manage-member.js` with `PermissionFlagsBits.ManageGuild` and `InteractionContextType.Guild`.
+- [x] Create `src/storage/azan-members.repo.js` (`add`, `remove`, `listByGuild`, `has`).
+- [x] Create `src/services/azan-list.service.js`.
+- [x] Update `src/commands/settings/manage-member.js` with `PermissionFlagsBits.ManageGuild` and `InteractionContextType.Guild`.
 
 ### Libraries Affected
 - `node:sqlite`, `discord.js` (`PermissionFlagsBits.ManageGuild`, `InteractionContextType.Guild`, `MessageFlags.Ephemeral`)
@@ -147,14 +147,14 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ---
 
-## Milestone 6: Guild Settings (`/mode`, `/manage-azan`, `/manage-reminder`)
+## Milestone 6: Guild Settings (`/mode`, `/manage-azan`, `/manage-reminder`) (Done)
 
 **Description:** Configure playback audio mode (`short`, `long`, `chime`), enable/disable Azan notifications (`activate`/`deactivate`) + announcement channel, and configure pre-prayer reminders.
 
 ### Checklist
-- [ ] Create `src/storage/guild-settings.repo.js` (`getByGuildId`, `upsert`, `listActiveGuilds`).
-- [ ] Create `src/services/guild-settings.service.js`.
-- [ ] Update `src/commands/settings/mode.js`, `src/commands/settings/manage-azan.js`, and `src/commands/settings/manage-reminder.js` (calling `schedulerService.refreshGuildReminders(guildId)` when settings change).
+- [x] Create `src/storage/guild-settings.repo.js` (`getByGuildId`, `upsert`, `listActiveGuilds`).
+- [x] Create `src/services/guild-settings.service.js`.
+- [x] Update `src/commands/settings/mode.js`, `src/commands/settings/manage-azan.js`, and `src/commands/settings/manage-reminder.js` (calling `schedulerService.refreshGuildReminders(guildId)` when settings change).
 
 ### Libraries Affected
 - `node:sqlite`, `discord.js` (`ChannelType.GuildText`, `ChannelType.GuildAnnouncement`, `PermissionFlagsBits.ManageGuild`)
@@ -165,16 +165,18 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ---
 
-## Milestone 7: DAVE-Compliant Voice Service & `/test <vc-id>`
+## Milestone 7: DAVE-Compliant Voice Service & `/test <vc-id>` (Done)
 
-**Description:** Join Discord voice channels with mandatory **DAVE E2EE** support, stream audio clips, and wire `/test <vc-id>`.
+**Description:** Join Discord voice channels with mandatory **DAVE E2EE** support, stream audio clips across modes, auto-leave empty VCs, and wire `/test <vc-id>`.
 
-### Checklist
+### Checklist — Part A: DAVE Voice Service & `/test <vc-id>` (Done)
 - [x] Install `@discordjs/voice`, `@snazzah/davey`, `@discordjs/opus`, `ffmpeg-static`, `libsodium-wrappers`.
 - [x] Implement `playTestAudio()` and `resolveTestAudioResource()` in `src/services/voice.service.js` with DAVE E2EE & auto-disconnect.
 - [x] Implement `/test <vc-id>` in `src/commands/dev/test.js` using `assets/audio/Thunder_Sound_effect.wav`.
-- [ ] Add multi-mode clip selection (`azan-long.mp3`, `azan-short.mp3`, `chime.mp3`) for `/mode`.
-- [ ] Add `src/events/voiceStateUpdate.js` to auto-disconnect if all human listeners leave the VC.
+
+### Checklist — Part B: Multi-Mode Audio Switching & Auto-Leave on Empty VC (Done)
+- [x] Add multi-mode clip selection (`azan-long.mp3`, `azan-short.mp3`, `chime.mp3`) with PCM fallback for `/mode` (`resolveAzanAudioResource`, `playAzanAudio`).
+- [x] Add `src/events/voiceStateUpdate.js` to auto-disconnect if all human listeners leave the VC (`leaveGuildVoice`).
 
 ### Libraries Affected
 - `@discordjs/voice`, `@snazzah/davey`, `@discordjs/opus`, `ffmpeg-static`, `libsodium-wrappers`, `discord.js`
@@ -185,15 +187,15 @@ Follow these rules across every milestone so v1.0 remains resilient and v2.0 (MC
 
 ---
 
-## Milestone 8: Automated "When Azan Hits" Scheduler & Dispatcher
+## Milestone 8: Automated "When Azan Hits" Scheduler & Dispatcher (Done)
 
-**Description:** Implement the event-driven `croner` scheduling control flow (see [docs/control-flow.md](docs/control-flow.md)) and the core workflow from [AzanBot-Workflow.png](AzanBot-Workflow.png): monthly prefetch cron (`0 1 28 * *`), daily midnight cron (`0 0 * * *`) arming exact Azan & reminder jobs from SQLite, and VC-vs-announcement dispatch.
+**Description:** Implement the event-driven `croner` scheduling control flow (see [docs/control-flow.md](docs/control-flow.md)) and the core workflow from [AzanBot-Workflow.png](AzanBot-Workflow.png): monthly prefetch cron (`0 1 28 * *`), daily midnight cron (`0 0 * * *`) arming exact Azan & reminder jobs from SQLite, 7-day rolling cache pruning (`pruneOlderThan`), and VC-vs-announcement dispatch.
 
 ### Checklist
-- [ ] Install `croner` (`npm install croner`).
-- [ ] Create `src/services/azan-dispatcher.service.js` (multi-VC highest-count tie-breaker + announcement channel fallback).
-- [ ] Create `src/services/scheduler.service.js` (`croner` monthly prefetch, midnight daily job arming in `ALADHAN_TIMEZONE`, and `refreshGuildReminders(guildId)`).
-- [ ] Start scheduler in `src/events/clientReady.js` and stop all cron jobs cleanly on shutdown in `src/index.js`.
+- [x] Install `croner` (`npm install croner`).
+- [x] Create `src/services/azan-dispatcher.service.js` (Option A majority-vote multi-VC tie-breaker, split-VC notice, and announcement channel fallback).
+- [x] Create `src/services/scheduler.service.js` (`croner` monthly prefetch, midnight daily job arming in `ALADHAN_TIMEZONE`, 7-day cache retention, and `refreshGuildReminders(guildId)`).
+- [x] Start scheduler in `src/events/clientReady.js` and stop all cron jobs & voice connections cleanly on shutdown in `src/index.js`.
 
 ### Libraries Affected
 - `croner`
