@@ -105,6 +105,8 @@ export function createAladhanProvider(config, options = {}) {
   }
 
   return {
+    name: 'aladhan',
+
     /**
      * Fetches and validates a full month's data[] array from /calendarByCity/{year}/{month}.
      * @param {number} year

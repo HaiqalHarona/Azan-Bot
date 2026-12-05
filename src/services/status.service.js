@@ -64,9 +64,27 @@ export function evaluateCommandEnvGuard(statusService, commandName, moderatorIds
 }
 
 /**
+ * Formats a confidential prayer provider summary without exposing raw URLs, cities, or methods.
+ * @param {{ provider?: string } | null | undefined} prayerProviderConfig
+ * @param {unknown} aladhanConfig
+ * @returns {string}
+ */
+function formatPrayerProviderSummary(prayerProviderConfig, aladhanConfig) {
+  const active = prayerProviderConfig ?? (aladhanConfig ? { provider: 'aladhan' } : null);
+  if (!active) {
+    return 'Not configured';
+  }
+  if (active.provider === 'prayertimes_sg') {
+    return 'Configured (PrayerTimes.sg / MUIS API)';
+  }
+  return 'Configured (AlAdhan API)';
+}
+
+/**
  * Creates a pure, Discord-agnostic status health service.
  * @param {{
  *   db?: import('node:sqlite').DatabaseSync,
+ *   prayerProviderConfig?: { provider?: string } | null,
  *   aladhanConfig?: { city: string, country: string, method: number, timezone: string } | null,
  *   client?: { uptime?: number | null, ws?: { ping?: number } } | null,
  *   rawEnv?: Record<string, string | undefined>,
@@ -76,6 +94,7 @@ export function evaluateCommandEnvGuard(statusService, commandName, moderatorIds
  */
 export function createStatusService({
   db,
+  prayerProviderConfig,
   aladhanConfig,
   client,
   rawEnv,
@@ -89,7 +108,7 @@ export function createStatusService({
       typeof rawPing === 'number' && Number.isFinite(rawPing) && rawPing >= 0
         ? Math.round(rawPing)
         : null;
-    const prayerProviderSummary = aladhanConfig ? 'Configured (AlAdhan API)' : 'Not configured';
+    const prayerProviderSummary = formatPrayerProviderSummary(prayerProviderConfig, aladhanConfig);
 
     try {
       if (!db || db.isOpen === false || typeof db.prepare !== 'function') {
