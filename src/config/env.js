@@ -102,3 +102,87 @@ export function parseModeratorIds(rawEnv = process.env) {
 
   return Object.freeze([...new Set(ids)]);
 }
+
+const VALID_PRAYER_PROVIDERS = new Set(['aladhan', 'prayertimes_sg']);
+
+export const PrayerTimesSgEnvSchema = z.object({
+  PRAYERTIMES_SG_BASE_URL: requiredString(
+    'PRAYERTIMES_SG_BASE_URL',
+    z.string().url('PRAYERTIMES_SG_BASE_URL must be a valid URL'),
+  ),
+});
+
+/**
+ * Validates and resolves an IANA timezone from TIMEZONE or ALADHAN_TIMEZONE.
+ * @param {Record<string, string | undefined>} rawEnv
+ * @returns {string}
+ */
+function resolveProviderTimezone(rawEnv) {
+  const explicitTz = toTrimmedString(rawEnv?.TIMEZONE);
+  const aladhanTz = toTrimmedString(rawEnv?.ALADHAN_TIMEZONE);
+  const tzKey = explicitTz ? 'TIMEZONE' : 'ALADHAN_TIMEZONE';
+  const tzValue = explicitTz || aladhanTz;
+
+  if (!tzValue) {
+    throw new Error(
+      '[Startup Config Error] TIMEZONE (or ALADHAN_TIMEZONE) is missing or empty in .env.',
+    );
+  }
+
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tzValue });
+  } catch {
+    throw new Error(`[Startup Config Error] ${tzKey} must be a valid IANA timezone.`);
+  }
+
+  return tzValue;
+}
+
+/**
+ * Parses PRAYER_PROVIDER and its provider-specific parameters from env (zero fallbacks).
+ * Supported providers: "aladhan" | "prayertimes_sg".
+ * @param {Record<string, string | undefined>} [rawEnv]
+ */
+export function parsePrayerProviderEnv(rawEnv = process.env) {
+  const providerRaw = toTrimmedString(rawEnv?.PRAYER_PROVIDER).toLowerCase();
+  if (!VALID_PRAYER_PROVIDERS.has(providerRaw)) {
+    throw new Error(
+      '[Startup Config Error] PRAYER_PROVIDER must be set to "aladhan" or "prayertimes_sg" in .env.',
+    );
+  }
+
+  if (providerRaw === 'aladhan') {
+    const aladhanConfig = parseAladhanEnv(rawEnv);
+    return Object.freeze({
+      provider: 'aladhan',
+      ...aladhanConfig,
+    });
+  }
+
+  const sgResult = PrayerTimesSgEnvSchema.safeParse(rawEnv);
+  const issues = [];
+  if (!sgResult.success) {
+    for (const issue of sgResult.error.issues) {
+      issues.push(` - ${issue.path.join('.') || 'env'}: ${issue.message}`);
+    }
+  }
+
+  let timezone = null;
+  try {
+    timezone = resolveProviderTimezone(rawEnv);
+  } catch (error) {
+    issues.push(` - TIMEZONE: ${error instanceof Error ? error.message.replace(/^\[Startup Config Error\]\s*/, '') : String(error)}`);
+  }
+
+  if (issues.length > 0) {
+    throw new Error(
+      `[Startup Config Error] Missing or invalid PrayerTimes.sg environment parameters:\n${issues.join('\n')}`,
+    );
+  }
+
+  return Object.freeze({
+    provider: 'prayertimes_sg',
+    baseUrl: sgResult.data.PRAYERTIMES_SG_BASE_URL.replace(/\/+$/, ''),
+    timezone,
+  });
+}
