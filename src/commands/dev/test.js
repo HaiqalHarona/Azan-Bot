@@ -79,10 +79,17 @@ export default {
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
+    const getAudioVolume = interaction.client?.services?.getAudioVolume;
+    const volume =
+      typeof getAudioVolume === 'function'
+        ? getAudioVolume()
+        : interaction.client?.services?.audioVolume;
+
     const { sourceLabel } = await playTestAudio({
       guildId: interaction.guild.id,
       channelId: channel.id,
       adapterCreator: interaction.guild.voiceAdapterCreator,
+      volume,
     });
 
     await interaction.editReply(
