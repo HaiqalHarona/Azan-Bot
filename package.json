@@ -16,7 +16,9 @@
     "test": "node --test tests/**/*.test.js",
     "test:aladhan": "node scripts/test-aladhan-live.js",
     "db:override": "node scripts/db-override.js",
-    "db:clean": "node scripts/db-clean.js"
+    "db:clean": "node scripts/db-clean.js",
+    "db:export-members": "node scripts/db-export-members.js",
+    "db:import-members": "node scripts/db-import-members.js"
   },
   "nodemonConfig": {
     "watch": [
