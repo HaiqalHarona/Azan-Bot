@@ -155,6 +155,8 @@ export function createAzanDispatcherService({
   client,
   defaultAnnouncementChannelId = null,
   getDefaultAnnouncementChannelId = null,
+  audioVolume = null,
+  getAudioVolume = null,
 }) {
   if (!guildSettingsService || typeof guildSettingsService.getSettings !== 'function') {
     throw new Error('[Azan Dispatcher Error] Valid guildSettingsService is required.');
@@ -244,11 +246,14 @@ export function createAzanDispatcherService({
 
     if (targetChannel) {
       try {
+        const resolvedVolume =
+          typeof getAudioVolume === 'function' ? getAudioVolume() : audioVolume;
         await voiceService.playAzanAudio({
           guildId,
           channelId: targetChannel.id,
           adapterCreator: guild.voiceAdapterCreator,
           mode: settings.audioMode,
+          ...(resolvedVolume !== null && resolvedVolume !== undefined ? { volume: resolvedVolume } : {}),
         });
 
         if (splitDetected && announcementChannelId) {

@@ -128,7 +128,7 @@ describe('Voice service multi-mode resolution & cleanup (src/services/voice.serv
   it('preserves existing test audio exports and resolves long/short/chime files or PCM fallback', () => {
     assert.equal(typeof playTestAudio, 'function');
     assert.ok(buildChimePcmBuffer().length > 0);
-    const testRes = resolveTestAudioResource();
+    const testRes = resolveTestAudioResource(2.5);
     assert.ok(testRes.label && testRes.resource);
     cleanupAudioResource(testRes);
 
@@ -140,20 +140,20 @@ describe('Voice service multi-mode resolution & cleanup (src/services/voice.serv
       fs.writeFileSync(path.join(tempAudioDir, 'azan-short.wav'), Buffer.alloc(16));
       fs.writeFileSync(path.join(tempAudioDir, 'chime.mp3'), Buffer.alloc(16));
 
-      const longRes = resolveAzanAudioResource('long', tempAudioDir);
+      const longRes = resolveAzanAudioResource('long', tempAudioDir, 2.5);
       assert.equal(longRes.mode, 'long');
       assert.equal(longRes.label, 'azan-long.mp3');
       assert.equal(longRes.fallback, false);
       assert.ok(longRes.resource);
       cleanupAudioResource(longRes);
 
-      const shortRes = resolveAzanAudioResource('short', tempAudioDir);
+      const shortRes = resolveAzanAudioResource('short', tempAudioDir, 2.5);
       assert.equal(shortRes.mode, 'short');
       assert.equal(shortRes.label, 'azan-short.wav');
       assert.equal(shortRes.fallback, false);
       cleanupAudioResource(shortRes);
 
-      const chimeRes = resolveAzanAudioResource('CHIME', tempAudioDir);
+      const chimeRes = resolveAzanAudioResource('CHIME', tempAudioDir, 2.5);
       assert.equal(chimeRes.mode, 'chime');
       assert.equal(chimeRes.label, 'chime.mp3');
       assert.equal(chimeRes.fallback, false);
@@ -163,7 +163,7 @@ describe('Voice service multi-mode resolution & cleanup (src/services/voice.serv
       console.warn = () => {};
       try {
         for (const mode of ['long', 'short', 'chime']) {
-          const fallbackRes = resolveAzanAudioResource(mode, emptyAudioDir);
+          const fallbackRes = resolveAzanAudioResource(mode, emptyAudioDir, 2.5);
           assert.equal(fallbackRes.mode, mode);
           assert.equal(fallbackRes.fallback, true);
           assert.equal(fallbackRes.label, `synthesized-${mode}-chime (PCM)`);

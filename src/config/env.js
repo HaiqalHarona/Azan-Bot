@@ -186,3 +186,24 @@ export function parsePrayerProviderEnv(rawEnv = process.env) {
     timezone,
   });
 }
+
+/**
+ * Parses required positive AUDIO_VOLUME multiplier from env with zero fallback defaults.
+ * @param {Record<string, string | undefined>} [rawEnv]
+ * @returns {number}
+ */
+export function parseAudioVolumeEnv(rawEnv = process.env) {
+  const raw = toTrimmedString(rawEnv?.AUDIO_VOLUME);
+  if (!raw) {
+    throw new Error('[Startup Config Error] AUDIO_VOLUME is missing or empty in .env.');
+  }
+
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error(
+      '[Startup Config Error] AUDIO_VOLUME must be a positive number (e.g. 1.0 or 2.5).',
+    );
+  }
+
+  return parsed;
+}

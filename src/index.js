@@ -4,7 +4,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import dotenv from 'dotenv';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
-import { parseModeratorIds, parsePrayerProviderEnv, parseStorageEnv } from './config/env.js';
+import {
+  parseAudioVolumeEnv,
+  parseModeratorIds,
+  parsePrayerProviderEnv,
+  parseStorageEnv,
+} from './config/env.js';
 import { createPrayerProvider } from './providers/prayer-provider.factory.js';
 import { createAzanDispatcherService } from './services/azan-dispatcher.service.js';
 import { createAzanListService } from './services/azan-list.service.js';
@@ -14,6 +19,7 @@ import { createSchedulerService } from './services/scheduler.service.js';
 import { createStatusService } from './services/status.service.js';
 import * as voiceService from './services/voice.service.js';
 import { createAzanMembersRepo } from './storage/azan-members.repo.js';
+import { processDropInMembersImport } from './storage/azan-members-transfer.js';
 import { openDatabase } from './storage/database.js';
 import { syncEnvToDatabase } from './storage/env-sync.js';
 import { createGuildSettingsRepo } from './storage/guild-settings.repo.js';
@@ -22,10 +28,12 @@ import { createPrayerCacheRepo } from './storage/prayer-cache.repo.js';
 let prayerProviderConfig;
 let storageConfig;
 let moderatorIds;
+let audioVolume;
 try {
   prayerProviderConfig = parsePrayerProviderEnv(process.env);
   storageConfig = parseStorageEnv(process.env);
   moderatorIds = parseModeratorIds(process.env);
+  audioVolume = parseAudioVolumeEnv(process.env);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -79,6 +87,13 @@ try {
     `[Storage] SQLite ready (schema v${schemaVersion}, sync=${envSyncResult.action}). ${envSyncResult.summary}`,
   );
 
+  const dropInImportResult = processDropInMembersImport(db, storageConfig.databasePath);
+  if (dropInImportResult) {
+    console.log(
+      `[Storage] Drop-in members import complete (inserted=${dropInImportResult.insertedCount}, skippedExisting=${dropInImportResult.skippedExistingCount}). Renamed file to ${path.basename(dropInImportResult.donePath)}.`,
+    );
+  }
+
   const statusService = createStatusService({
     db,
     prayerProviderConfig,
@@ -110,12 +125,16 @@ try {
     return raw && String(raw).trim() ? String(raw).trim() : null;
   };
 
+  const getAudioVolume = () => parseAudioVolumeEnv(readLiveEnv());
+
   const azanDispatcherService = createAzanDispatcherService({
     guildSettingsService,
     azanListService,
     voiceService,
     client,
     getDefaultAnnouncementChannelId: getPinnedAnnouncementChannelId,
+    audioVolume,
+    getAudioVolume,
   });
 
   const schedulerService = createSchedulerService({
@@ -132,6 +151,8 @@ try {
     prayerProviderConfig,
     storageConfig,
     moderatorIds,
+    audioVolume,
+    getAudioVolume,
     getModeratorIds: () => parseModeratorIds(readLiveEnv()),
     envSyncResult,
     statusService,

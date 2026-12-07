@@ -35,6 +35,34 @@ const AZAN_AUDIO_CANDIDATES = {
 };
 const VOICE_READY_TIMEOUT_MS = 15_000;
 
+/**
+ * Validates that an explicit positive audio volume multiplier is provided (zero fallbacks).
+ * @param {number} volume
+ * @returns {number}
+ */
+function assertValidVolume(volume) {
+  if (typeof volume !== 'number' || !Number.isFinite(volume) || volume <= 0) {
+    throw new Error('[Voice Error] Valid positive audio volume is required (no fallback).');
+  }
+  return volume;
+}
+
+/**
+ * Creates a Discord AudioResource with inlineVolume enabled at the configured volume.
+ * @param {string | import('node:stream').Readable} input
+ * @param {number} volume
+ * @param {import('@discordjs/voice').CreateAudioResourceOptions<unknown>} [options]
+ */
+function createVolumeAudioResource(input, volume, options = {}) {
+  const validVolume = assertValidVolume(volume);
+  const resource = createAudioResource(input, {
+    ...options,
+    inlineVolume: true,
+  });
+  resource.volume?.setVolume(validVolume);
+  return resource;
+}
+
 /** @type {Map<string, () => void>} */
 const activeCleanups = new Map();
 
@@ -71,14 +99,16 @@ export function buildChimePcmBuffer() {
 
 /**
  * Resolves a test audio file from assets/audio/ or falls back to a synthesized PCM chime.
+ * @param {number} volume
  */
-export function resolveTestAudioResource() {
+export function resolveTestAudioResource(volume) {
+  const validVolume = assertValidVolume(volume);
   for (const filename of TEST_AUDIO_CANDIDATES) {
     const filePath = path.join(AUDIO_DIR, filename);
     if (fs.existsSync(filePath)) {
       return {
         label: filename,
-        resource: createAudioResource(filePath),
+        resource: createVolumeAudioResource(filePath, validVolume),
       };
     }
   }
@@ -86,7 +116,7 @@ export function resolveTestAudioResource() {
   const pcmStream = Readable.from([buildChimePcmBuffer()]);
   return {
     label: 'synthesized-test-chime (PCM)',
-    resource: createAudioResource(pcmStream, { inputType: StreamType.Raw }),
+    resource: createVolumeAudioResource(pcmStream, validVolume, { inputType: StreamType.Raw }),
   };
 }
 
@@ -110,8 +140,10 @@ function normalizeAudioMode(mode = 'long') {
  * Resolves an Azan audio file for the given mode from `audioDir` or falls back to a synthesized PCM chime.
  * @param {'long' | 'short' | 'chime' | string} [mode]
  * @param {string} [audioDir]
+ * @param {number} volume
  */
-export function resolveAzanAudioResource(mode = 'long', audioDir = AUDIO_DIR) {
+export function resolveAzanAudioResource(mode = 'long', audioDir = AUDIO_DIR, volume) {
+  const validVolume = assertValidVolume(volume);
   const normalizedMode = normalizeAudioMode(mode);
   const candidates = AZAN_AUDIO_CANDIDATES[normalizedMode];
 
@@ -122,7 +154,7 @@ export function resolveAzanAudioResource(mode = 'long', audioDir = AUDIO_DIR) {
         label: filename,
         mode: normalizedMode,
         fallback: false,
-        resource: createAudioResource(filePath),
+        resource: createVolumeAudioResource(filePath, validVolume),
       };
     }
   }
@@ -135,7 +167,7 @@ export function resolveAzanAudioResource(mode = 'long', audioDir = AUDIO_DIR) {
     label: `synthesized-${normalizedMode}-chime (PCM)`,
     mode: normalizedMode,
     fallback: true,
-    resource: createAudioResource(pcmStream, { inputType: StreamType.Raw }),
+    resource: createVolumeAudioResource(pcmStream, validVolume, { inputType: StreamType.Raw }),
   };
 }
 
@@ -243,12 +275,13 @@ async function joinAndPlayResource({ guildId, channelId, adapterCreator, resolve
  * }} params
  * @returns {Promise<{ sourceLabel: string }>}
  */
-export async function playTestAudio({ guildId, channelId, adapterCreator }) {
+export async function playTestAudio({ guildId, channelId, adapterCreator, volume }) {
+  const validVolume = assertValidVolume(volume);
   return joinAndPlayResource({
     guildId,
     channelId,
     adapterCreator,
-    resolveResource: resolveTestAudioResource,
+    resolveResource: () => resolveTestAudioResource(validVolume),
   });
 }
 
@@ -260,16 +293,18 @@ export async function playTestAudio({ guildId, channelId, adapterCreator }) {
  *   channelId: string,
  *   adapterCreator: import('@discordjs/voice').DiscordGatewayAdapterCreator,
  *   mode?: 'long' | 'short' | 'chime' | string,
+ *   volume: number,
  * }} params
  * @returns {Promise<{ sourceLabel: string }>}
  */
-export async function playAzanAudio({ guildId, channelId, adapterCreator, mode = 'long' }) {
+export async function playAzanAudio({ guildId, channelId, adapterCreator, mode = 'long', volume }) {
+  const validVolume = assertValidVolume(volume);
   const normalizedMode = normalizeAudioMode(mode);
   return joinAndPlayResource({
     guildId,
     channelId,
     adapterCreator,
-    resolveResource: () => resolveAzanAudioResource(normalizedMode),
+    resolveResource: () => resolveAzanAudioResource(normalizedMode, AUDIO_DIR, validVolume),
   });
 }
 
