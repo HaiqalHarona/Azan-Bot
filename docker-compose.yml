@@ -1,0 +1,46 @@
+services:
+  azan-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: azan-bot
+    restart: unless-stopped
+    init: true
+    environment:
+      # Container & Prayer Timezone
+      - TZ=${TZ:-Asia/Singapore}
+      - TIMEZONE=${TIMEZONE:-Asia/Singapore}
+
+      # Discord Credentials (REQUIRED — configure in Portainer Stack UI)
+      - DISCORD_TOKEN=${DISCORD_TOKEN}
+      - CLIENT_ID=${CLIENT_ID}
+      - GUILD_ID=${GUILD_ID}
+
+      # Prayer Provider Switch ("prayertimes_sg" or "aladhan")
+      - PRAYER_PROVIDER=${PRAYER_PROVIDER:-prayertimes_sg}
+      - PRAYERTIMES_SG_BASE_URL=${PRAYERTIMES_SG_BASE_URL:-https://api.prayertimes.sg}
+
+      # AlAdhan API Parameters (required only when PRAYER_PROVIDER=aladhan)
+      - ALADHAN_BASE_URL=${ALADHAN_BASE_URL:-}
+      - ALADHAN_CITY=${ALADHAN_CITY:-}
+      - ALADHAN_COUNTRY=${ALADHAN_COUNTRY:-}
+      - ALADHAN_METHOD=${ALADHAN_METHOD:-}
+      - ALADHAN_SCHOOL=${ALADHAN_SCHOOL:-}
+      - ALADHAN_TIMEZONE=${ALADHAN_TIMEZONE:-}
+
+      # SQLite Persistence (mounted via azan_data volume)
+      - DATABASE_PATH=${DATABASE_PATH:-/app/data/azan-bot.db}
+
+      # Audio Playback Volume Multiplier (REQUIRED — e.g. 1.0 or 2.5)
+      - AUDIO_VOLUME=${AUDIO_VOLUME}
+
+      # Optional Moderator Alerts & Announcement Channel
+      - MODERATOR_IDS=${MODERATOR_IDS:-}
+      - ANNOUNCEMENT_CHANNEL_ID=${ANNOUNCEMENT_CHANNEL_ID:-}
+    volumes:
+      - azan_data:/app/data
+      - azan_audio:/app/assets/audio
+
+volumes:
+  azan_data:
+  azan_audio:

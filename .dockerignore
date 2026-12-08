@@ -1,0 +1,34 @@
+# Git & editor metadata
+.git
+.github
+.gitignore
+.agents
+.vscode
+.idea
+
+# Secrets & local databases (provided at runtime via Portainer env vars & volumes)
+.env
+.env.*
+!.env.example
+data/*
+!data/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Local audio clips (mounted into /app/assets/audio volume)
+assets/audio/*.mp3
+assets/audio/*.ogg
+assets/audio/*.opus
+
+# Dependencies, tests & docs
+node_modules
+tests
+tmp
+eslint.config.js
+skills-lock.json
+*.md
+*.png
+*.drawio
