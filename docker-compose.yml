@@ -41,6 +41,25 @@ services:
       - azan_data:/app/data
       - azan_audio:/app/assets/audio
 
+  filebrowser:
+    image: filebrowser/filebrowser:latest
+    container_name: azan-bot-files
+    restart: unless-stopped
+    environment:
+      # Matches node UID/GID (1000:1000) in azan-bot so uploaded files are readable/renamable
+      - PUID=1000
+      - PGID=1000
+    # Isolated high host port (override via FILEBROWSER_PORT in Portainer if needed)
+    ports:
+      - "${FILEBROWSER_PORT:-47291}:80"
+    volumes:
+      - azan_data:/srv/data
+      - azan_audio:/srv/audio
+      - azan_filebrowser_db:/database
+      - azan_filebrowser_config:/config
+
 volumes:
   azan_data:
   azan_audio:
+  azan_filebrowser_db:
+  azan_filebrowser_config:

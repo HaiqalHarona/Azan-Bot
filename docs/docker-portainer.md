@@ -27,21 +27,26 @@ Azan-Bot includes a multi-stage [`Dockerfile`](../Dockerfile) (`node:22-slim`), 
    | `DATABASE_PATH` | Compose default | `/app/data/azan-bot.db` *(mounted on `azan_data`)* |
    | `ANNOUNCEMENT_CHANNEL_ID` | Optional | Fixed text channel ID (leave blank to set via `/manage-azan`) |
    | `MODERATOR_IDS` | Optional | Comma-separated Discord user IDs to ping on errors |
+   | `FILEBROWSER_PORT` | Compose default | Host port for the FileBrowser web uploader (`47291` default) |
    | `ALADHAN_*` | Only if `aladhan` | Required only when `PRAYER_PROVIDER=aladhan` |
 
-4. Click **Deploy the stack**. Portainer builds the image, creates the `azan_data` and `azan_audio` persistent volumes, and monitors health automatically via `HEALTHCHECK`.
+4. Click **Deploy the stack**. Portainer builds `azan-bot`, starts the `azan-bot-files` FileBrowser web UI, creates persistent volumes (`azan_data`, `azan_audio`, `azan_filebrowser_db`, `azan_filebrowser_config`), and monitors health via `HEALTHCHECK`.
 
 ---
 
-## 2. Audio Clips (`azan_audio` Volume)
+## 2. Uploading Audio Clips & Import Files via FileBrowser Web UI
 
-Custom `.mp3` clips are gitignored and live outside the container image inside the **`azan_audio`** volume (`/app/assets/audio`):
+The stack includes **`azan-bot-files`** (`filebrowser/filebrowser`) mapped to port **`47291`** (customizable via `FILEBROWSER_PORT`) with `PUID=1000` / `PGID=1000` matching the `azan-bot` user:
 
-- `azan-long.mp3` (used by `/mode type:long`)
-- `azan-short.mp3` (used by `/mode type:short`)
-- `chime.mp3` (used by `/mode type:chime`; falls back to synthesized PCM chime if omitted)
-
-Upload or mount them into the `/app/assets/audio` volume (via Portainer volume browser, SMB/SFTP share, or a host bind mount if you swap `azan_audio` in Compose).
+1. In Portainer → **Containers → `azan-bot-files` → Logs**, copy the auto-generated first-time `admin` password.
+2. Open `http://<your-homelab-ip>:47291` in your browser, log in as `admin`, and change the password under **Settings**.
+3. Drag-and-drop your files into the mounted folders:
+   - **`/audio`** (`azan_audio` volume → `/app/assets/audio`):
+     - `azan-long.mp3` (used by `/mode type:long`)
+     - `azan-short.mp3` (used by `/mode type:short`)
+     - `chime.mp3` (used by `/mode type:chime`; falls back to synthesized PCM chime if omitted)
+   - **`/data`** (`azan_data` volume → `/app/data`):
+     - `azan-members-import.json` (for zero-CLI `azan_members` import)
 
 ---
 
@@ -52,7 +57,7 @@ Upload or mount them into the `/app/assets/audio` volume (via Portainer volume b
    npm run db:export-members
    ```
    This creates `data/azan-members-import.json`.
-2. Copy `azan-members-import.json` into your Portainer `azan_data` volume (`/app/data/azan-members-import.json`) and restart/redeploy the container.
+2. Open FileBrowser (`http://<your-homelab-ip>:47291`), upload `azan-members-import.json` into **`/data`**, and **Restart** `azan-bot` in Portainer.
 3. On startup, the bot automatically seeds `guild_settings` from `GUILD_ID`, overrides every imported row's `guild_id` to match `guild_settings.guild_id`, inserts all members cleanly via `INSERT OR IGNORE`, and renames the file to `azan-members-import.done.json`.
 
 See [Scripts, Database & Member Migration Guide](scripts-and-db.md) for full CLI options (`--dry-run`, custom paths) and all database scripts.
