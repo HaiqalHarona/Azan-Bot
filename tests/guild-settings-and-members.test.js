@@ -6,6 +6,7 @@ import {
   MessageFlags,
   PermissionFlagsBits,
 } from 'discord.js';
+import listAzanMembersCommand from '../src/commands/settings/list-azan-members.js';
 import manageAzanCommand from '../src/commands/settings/manage-azan.js';
 import manageMemberCommand from '../src/commands/settings/manage-member.js';
 import manageReminderCommand from '../src/commands/settings/manage-reminder.js';
@@ -612,6 +613,76 @@ describe('Settings slash commands (/mode, /manage-azan, /manage-reminder)', () =
       assert.equal(guildSettingsService.getSettings(GUILD_ID).reminderEnabled, true);
       assert.equal(guildSettingsService.getSettings(GUILD_ID).reminderMinutesBefore, 15);
       assert.deepEqual(refreshedGuilds, [GUILD_ID, GUILD_ID, GUILD_ID]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('/list-azan-members slash command (src/commands/settings/list-azan-members.js)', () => {
+  it('enforces Guild context, ManageGuild permission, and pings moderators when service is missing', async () => {
+    const json = listAzanMembersCommand.data.toJSON();
+    assert.deepEqual(json.contexts, [InteractionContextType.Guild]);
+    assert.equal(json.default_member_permissions, PermissionFlagsBits.ManageGuild.toString());
+
+    const outsideGuild = createMockInteraction({
+      guildId: null,
+      services: { moderatorIds: [MOD_ID] },
+    });
+    await listAzanMembersCommand.execute(outsideGuild);
+    assert.equal(outsideGuild.lastReply.flags, MessageFlags.Ephemeral);
+    assert.match(outsideGuild.lastReply.content, new RegExp(`<@${MOD_ID}>`));
+
+    const missingService = createMockInteraction({
+      services: { moderatorIds: [MOD_ID] },
+    });
+    await listAzanMembersCommand.execute(missingService);
+    assert.equal(missingService.lastReply.flags, MessageFlags.Ephemeral);
+    assert.match(missingService.lastReply.content, new RegExp(`<@${MOD_ID}>`));
+  });
+
+  it('displays empty state, enrolled member list without pinging, and safely truncates huge lists', async () => {
+    const { db } = openDatabase(':memory:');
+    try {
+      const repo = createAzanMembersRepo(db);
+      const azanListService = createAzanListService({ repo });
+      const services = { azanListService, moderatorIds: [MOD_ID] };
+
+      const emptyInteraction = createMockInteraction({ services });
+      await listAzanMembersCommand.execute(emptyInteraction);
+      assert.equal(emptyInteraction.lastReply.flags, MessageFlags.Ephemeral);
+      const emptyEmbed = emptyInteraction.lastReply.embeds[0].toJSON();
+      assert.equal(emptyEmbed.title, 'Enrolled Azan Members (0)');
+      assert.match(emptyEmbed.description, /No members are currently enrolled/);
+
+      azanListService.enrollMember({ guildId: GUILD_ID, userId: USER_1, addedBy: ADMIN_ID });
+      azanListService.enrollMember({ guildId: GUILD_ID, userId: USER_2, addedBy: ADMIN_ID });
+
+      const populatedInteraction = createMockInteraction({ services });
+      await listAzanMembersCommand.execute(populatedInteraction);
+      assert.equal(populatedInteraction.lastReply.flags, MessageFlags.Ephemeral);
+      assert.deepEqual(populatedInteraction.lastReply.allowedMentions, { users: [] });
+      const populatedEmbed = populatedInteraction.lastReply.embeds[0].toJSON();
+      assert.equal(populatedEmbed.title, 'Enrolled Azan Members (2)');
+      assert.match(populatedEmbed.description, new RegExp(`1\\. <@${USER_1}>`));
+      assert.match(populatedEmbed.description, new RegExp(`2\\. <@${USER_2}>`));
+
+      const oversizedMembers = Array.from({ length: 250 }, (_, idx) => ({
+        userId: String(100000000000000000n + BigInt(idx)),
+      }));
+      const largeInteraction = createMockInteraction({
+        services: {
+          azanListService: {
+            getEnrolledMembers: () => oversizedMembers,
+          },
+          moderatorIds: [MOD_ID],
+        },
+      });
+      await listAzanMembersCommand.execute(largeInteraction);
+      const largeEmbed = largeInteraction.lastReply.embeds[0].toJSON();
+      assert.equal(largeEmbed.title, 'Enrolled Azan Members (250)');
+      assert.equal(largeEmbed.description.length <= 4096, true);
+      assert.match(largeEmbed.description, /\.\.\.and \d+ more member\(s\)\./);
     } finally {
       db.close();
     }

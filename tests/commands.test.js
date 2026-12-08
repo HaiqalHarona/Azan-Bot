@@ -11,6 +11,7 @@ const EXPECTED_COMMANDS = [
   'list-azan-timings',
   'current-prayer',
   'manage-member',
+  'list-azan-members',
   'mode',
   'manage-reminder',
   'manage-azan',
@@ -18,7 +19,7 @@ const EXPECTED_COMMANDS = [
 ];
 
 describe('Discord.js commands and events structure', () => {
-  it('exports valid SlashCommandBuilder data and execute handler for all 9 commands', async () => {
+  it('exports valid SlashCommandBuilder data and execute handler for all 10 commands', async () => {
     const commandsDir = path.resolve('src/commands');
     const folders = fs.readdirSync(commandsDir, { withFileTypes: true }).filter((d) => d.isDirectory());
     const loaded = new Map();

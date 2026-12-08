@@ -13,8 +13,8 @@ Complete reference for every script in [`package.json`](../package.json) and [`s
 | :--- | :--- | :--- |
 | `npm start` | `src/index.js` | Validates `.env`, opens SQLite, runs migrations, runs startup drop-in member import (if present), warms prayer cache, and starts Discord bot + scheduler |
 | `npm run dev` | `nodemon` (`src/index.js`) | Runs the bot in watch mode, restarting on edits to `src/` or `.env` |
-| `npm run deploy` | `src/deploy-commands.js` | Registers all 9 slash commands to your dev server (`GUILD_ID`) instantly |
-| `npm run deploy -- --global` | `src/deploy-commands.js` | Registers all 9 slash commands globally across servers |
+| `npm run deploy` | `src/deploy-commands.js` | Registers all 10 slash commands to your dev server (`GUILD_ID`) instantly |
+| `npm run deploy -- --global` | `src/deploy-commands.js` | Registers all 10 slash commands globally across servers |
 
 ### Quality, Testing & Container Health
 | Command | Underlying File | Description |
