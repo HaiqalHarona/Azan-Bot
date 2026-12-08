@@ -10,9 +10,14 @@
 | `npm run lint` | `src/`, `tests/`, `scripts/` | No *(used locally)* | Standard ESLint check |
 | `npm run lint:ci` | `src/`, `tests/`, `scripts/` | Yes | ESLint gate requiring `>= 70%` confidence and `0` fatal errors |
 | `npm run test:aladhan` | Live AlAdhan API (`scripts/test-aladhan-live.js`) | **No** | Tests live `timingsByCity` and `calendarByCity` using `.env` values |
+| `node scripts/healthcheck.js` | Env & SQLite (`scripts/healthcheck.js`) | **No** | Verifies env config & read-only SQLite `SELECT 1` (used by Docker `HEALTHCHECK`) |
 | `npm run db:override` | Local SQLite (`scripts/db-override.js`) | **No** | Overwrites `guild_settings` & migrates `azan_members` to `.env` (supports `-- --dry-run`) |
 | `npm run db:clean` | Local SQLite (`scripts/db-clean.js`) | **No** | Clears runtime rows in `guild_settings`, `azan_members`, `prayer_times_cache` (supports `-- --table <name>`) |
+| `npm run db:export-members` | Local SQLite (`scripts/db-export-members.js`) | **No** | Exports `azan_members` rows to JSON (`-- --out <path>`) |
+| `npm run db:import-members` | Local SQLite (`scripts/db-import-members.js`) | **No** | Bulk-imports `azan_members`, overriding `guild_id` from `guild_settings` (`-- --file`, `-- --dry-run`) |
 | `/test vc-id:<id>` | Discord Voice Channel *(in Discord)* | No | Joins VC by ID with DAVE E2EE and plays test audio |
+
+See [Scripts, Database & Member Migration Guide](scripts-and-db.md) for full script usage and Portainer drop-in migration steps.
 
 ---
 
