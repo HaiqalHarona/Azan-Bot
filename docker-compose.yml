@@ -38,9 +38,9 @@ services:
       - MODERATOR_IDS=${MODERATOR_IDS:-}
       - ANNOUNCEMENT_CHANNEL_ID=${ANNOUNCEMENT_CHANNEL_ID:-}
     volumes:
-      # Swap to host bind paths (e.g. /path/on/server/data:/app/data) if managing via your existing FileBrowser
-      - azan_data:/app/data
-      - azan_audio:/app/assets/audio
+      # Named volumes by default; set DATA_VOLUME_PATH / AUDIO_VOLUME_PATH in Portainer Env Vars to mount host folders
+      - ${DATA_VOLUME_PATH:-azan_data}:/app/data
+      - ${AUDIO_VOLUME_PATH:-azan_audio}:/app/assets/audio
 
 volumes:
   azan_data:

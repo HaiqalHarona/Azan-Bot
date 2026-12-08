@@ -27,6 +27,8 @@ Azan-Bot includes a multi-stage [`Dockerfile`](../Dockerfile) (`node:22-slim`), 
    | `DATABASE_PATH` | Compose default | `/app/data/azan-bot.db` *(mounted on `azan_data`)* |
    | `ANNOUNCEMENT_CHANNEL_ID` | Optional | Fixed text channel ID (leave blank to set via `/manage-azan`) |
    | `MODERATOR_IDS` | Optional | Comma-separated Discord user IDs to ping on errors |
+   | `DATA_VOLUME_PATH` | Optional | Host path on server for `/app/data` (defaults to `azan_data` named volume) |
+   | `AUDIO_VOLUME_PATH` | Optional | Host path on server for `/app/assets/audio` (defaults to `azan_audio` named volume) |
    | `ALADHAN_*` | Only if `aladhan` | Required only when `PRAYER_PROVIDER=aladhan` |
 
 4. Click **Deploy the stack**. Portainer builds `azan-bot`, creates persistent volumes (`azan_data`, `azan_audio`), and monitors health via `HEALTHCHECK`.
@@ -35,13 +37,12 @@ Azan-Bot includes a multi-stage [`Dockerfile`](../Dockerfile) (`node:22-slim`), 
 
 ## 2. Managing Data & Audio Clips (Existing Server FileBrowser / Host Bind Mounts)
 
-If you already run **FileBrowser** on your homelab, replace the named volumes in Portainer's **Stack Editor** with bind mounts pointing to your server's existing FileBrowser paths (owned by UID/GID `1000:1000` to match `USER node`):
+If you already run **FileBrowser** on your homelab with a Git-backed Portainer Stack, set these two variables under **Environment variables** in Portainer (using the server folders owned by UID/GID `1000:1000` to match `USER node`):
 
-```yaml
-    volumes:
-      - /path/on/server/azan-bot/data:/app/data
-      - /path/on/server/azan-bot/audio:/app/assets/audio
-```
+- `DATA_VOLUME_PATH=/path/on/server/azan-bot/data`
+- `AUDIO_VOLUME_PATH=/path/on/server/azan-bot/audio`
+
+*(If omitted, Docker falls back to the named volumes `azan_data` and `azan_audio`.)*
 
 - **Audio folder (`/app/assets/audio`)**:
   - `azan-long.mp3` (used by `/mode type:long`)
